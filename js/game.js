@@ -1,920 +1,938 @@
-const startScreen = document.getElementById("start-screen");
-const startButton = document.getElementById("start-button");
-const gameContainer = document.getElementById("game-container");
-const canvas = document.getElementById('gameCanvas');
-const ctx = canvas.getContext('2d');
-
-// Carregar o mapa e tileset
-const mapData = TileMaps['mapaPrincipal']; // Mapa carregado do arquivo
-const tileSize = 16; // Tamanho do tile (16x16)
-
-// Carregar as imagens
-const tilesetImage = new Image();
-tilesetImage.src = './img/Overworld.png'; // O nome correto do tileset
-
-// Carregar a imagem de vitória
-const victoryImage = new Image();
-victoryImage.src = './img/v.png'; // Caminho para a sua imagem de vitória
-
-// Carregar a imagem de game over
-const gameOverImage = new Image();
-gameOverImage.src = './img/gameover.png'; // Caminho para a imagem de game over
-
-const characterImage = new Image();
-characterImage.src = './img/character.png'; // O nome do arquivo do personagem
-
-const heartImage = new Image();
-heartImage.src = './img/Heart.png'; // Caminho para a imagem do coração
-
-// Carregar a imagem do inimigo
-const enemyImage = new Image();
-enemyImage.src = './img/log.png'; // Caminho para a imagem do inimigo (log.png)
-
-const explosionSprite = new Image();
-explosionSprite.src = './img/explosion.png';
-
-// Carregar a imagem do NPC
-const npcImage = new Image()
-npcImage.src = './img/NPC_test.png';
-
-// Ajustar o tamanho do canvas com base no mapa
-const mapWidth = mapData ? mapData.width * tileSize : 0;
-const mapHeight = mapData ? mapData.height * tileSize : 0;
-
-// Configura o evento para iniciar o jogo
-startButton.addEventListener("click", () => {
-  // Esconde a tela inicial
-  startScreen.style.display = "none";
-
-  // Exibe o canvas do jogo
-  gameCanvas.style.display = "block";
-
-  // Inicialize o jogo
-  startGame();
-});
-
-function startGame() {
-  // Aqui entra a lógica principal do seu jogo
-  const ctx = gameCanvas.getContext("2d");
-  ctx.fillStyle = "green";
-  ctx.fillRect(0, 0, gameCanvas.width, gameCanvas.height);
-
-  // Exemplo de texto no canvas
-  ctx.fillStyle = "white";
-  ctx.font = "20px Arial";
-  ctx.fillText("O jogo começou!", 150, 175);
-
-  gameLoop();
-}
-
-
-// Configuração do personagem
-const player = {
-  x: 100,
-  y: 100,
-  width: 16,
-  height: 32,
-  frameX: 0,
-  frameY: 0,
-  attackFrameX: 0,
-  attackFrameY: 0,
-  speed: 1,
-  direction: 'down',
-  isMoving: false,
-  isAttacking: false,
-  attackDuration: 0,
-  animationSpeed: 100,
-  lastAnimationUpdate: 0,
-  lives: 3, // Número inicial de vidas
-  maxLives: 5, // Vida máxima
-  invulnerable: false, // Jogador começa vulnerável
-  invulnerabilityDuration: 3000, // Duração de invulnerabilidade (3 segundo)
-  lastDamageTime: 0, // Momento do último dano
-};
-
-// Definir as propriedades do inimigo
-const enemy = {
-  x: 200,
-  y: 400,
-  width: 32,
-  height: 32,
-  frameX: 0,
-  frameY: 0,
-  speed: 0.5,
-  isMoving: true,
-  animationSpeed: 200,
-  lastAnimationUpdate: 0,
-  life: 100,
-  isAlive: true,
-  isExploding: false,
-  explosionStartTime: null,
-  deathCount: 0, // Contador de mortes e renascimentos
-};
-
-const enemies = enemy;
-
-
-let defeatedEnemies = 0;  // Variável para contar inimigos derrotados
-const totalEnemies = 3;   // Total de inimigos no jogo
-
-// Função para reiniciar o inimigo
-function respawnEnemy() {
-  if (enemy.deathCount < totalEnemies - 1) {
-      setTimeout(() => {
-          enemy.x = 200 + Math.random() * 200; // Nova posição aleatória
-          enemy.y = 400 + Math.random() * 200;
-          enemy.life = 100;
-          enemy.isAlive = true;
-          enemy.isExploding = false;
-          enemy.deathCount++;
-          console.log("Inimigo renasceu!");
-      }, 5500); // 5500ms (5.5 segundos) de atraso
-  } else {
-      console.log("Inimigo não renasce mais.");
-  }
-}
-
-
-// Capturar as teclas pressionadas
-const keys = {};
-
-window.addEventListener('keydown', (e) => {
-  keys[e.key] = true;
-});
-
-window.addEventListener('keyup', (e) => {
-  keys[e.key] = false;
-});
-
-let isGameOver = false;
-
-// Função para verificar colisões
-function checkCollision(x, y) {
-  if (!mapData || !mapData.layers) return false;
-
-  const collisionLayer = mapData.layers.find(layer => layer.name === 'colisao');
-  if (!collisionLayer) return false;
-
-  const { data } = collisionLayer;
-  const tileX = Math.floor(x / tileSize);
-  const tileY = Math.floor(y / tileSize);
-  const tileIndex = tileY * mapData.width + tileX;
-
-  const tile = data[tileIndex];
-  return tile === 1441; // Verifica se o tile é 1441, que é a colisão
-}
-
-// função para atualizar estado do jogador 
-function updatePlayerState() {
-  const currentTime = Date.now();
-
-  if (player.invulnerable && currentTime - player.lastDamageTime > player.invulnerabilityDuration) {
-    player.invulnerable = false;
-  }
-}
-
-// Funções de vida
-function takeDamage(amount) {
-  const currentTime = Date.now();
-
-  if (!player.invulnerable && player.lives > 0) {
-    player.lives -= amount;
-    player.lives = Math.max(0, player.lives); // Garante que não fique abaixo de 0
-    player.invulnerable = true;
-    player.lastDamageTime = currentTime;
-
-    if (player.lives <= 0) {
-      gameOver();
-    }
-  }
-}
-
-function heal(amount) {
-  player.lives = Math.min(player.lives + amount, player.maxLives);
-}
-
-function gameOver() {
-  console.log("Game Over!");
-  isGameOver = true; // Define que o jogo terminou
-}
-
-// Função para desenhar a imagem de game over
-function drawGameOverImage() {
-  ctx.clearRect(0, 0, canvas.width, canvas.height); // Limpa o canvas
-  ctx.drawImage(gameOverImage, 0, 0, canvas.width, canvas.height); // Desenha a imagem de game over em toda a tela
-}
-
-function resetGame() {
-  isGameOver = false; // Redefine o estado de Game Over
-  player.lives = 3; // Reinicia as vidas do jogador
-  player.x = 100; // Reinicia a posição do jogador
-  player.y = 100;
-
-  // Reinicie o NPC
-  npc.x = 350; // Reinicia a posição do NPC
-  npc.y = 37;
-  npc.visible = false; // Torna o NPC invisível
-  npc.dialogueIndex = 0; // Reinicia o índice do diálogo
-  npc.dialogueCompleted = false; // Marca o diálogo como não concluído
-
-  // Reinicie a posição dos inimigos e outros elementos do jogo
-  enemy.x = 700;
-  enemy.y = 150;
-
-  // Reinicie o estado da câmera ou outras variáveis globais, se necessário
-  camera.x = 0;
-  camera.y = 0;
-
-  // Reinicie o loop do jogo
-  gameLoop();
-}
-
-// Função para atualizar a animação
-function updateAnimation() {
-  const currentTime = Date.now();
-  if (currentTime - player.lastAnimationUpdate >= player.animationSpeed) {
-    player.lastAnimationUpdate = currentTime;
-
-    if (player.isAttacking) {
-      player.attackFrameX = (player.attackFrameX + 1) % 4;
-      if (player.attackFrameX === 0) {
-        player.isAttacking = false;
-      }
-    } else if (player.isMoving) {
-      player.frameX = (player.frameX + 1) % 4;
-    } else {
-      player.frameX = 0;
-    }
-  }
-}
-
-// Ajustar função de movimentação do inimigo
-function moveEnemy() {
-  if (!npc[0].dialogueCompleted && enemy.isAlive) return; // Certifique-se de que o diálogo do NPC foi concluído
-
-  const dx = player.x - enemy.x;
-  const dy = player.y - enemy.y;
-  const distance = Math.sqrt(dx * dx + dy * dy);
-
-  if (distance > 10) { // O inimigo se move até ficar a 50px do jogador
-    const directionX = dx / distance;
-    const directionY = dy / distance;
-
-    enemy.x += directionX * enemy.speed;
-    enemy.y += directionY * enemy.speed;
-
-    // Atualizar animação do inimigo
-    const currentTime = Date.now();
-    if (currentTime - enemy.lastAnimationUpdate >= enemy.animationSpeed) {
-      enemy.lastAnimationUpdate = currentTime;
-      enemy.frameX = (enemy.frameX + 1) % 3; // Alterna quadros
-    }
-  } else{
-    // O inimigo ataca se estiver dentro de 50px
-    enemyAttack(0);
-  }
-}
-
-function calculateDistance(x1, y1, x2, y2) {
-    return Math.sqrt(Math.pow(x2 - x1, 2) + Math.pow(y2 - y1, 2));
-}
-
-function isWithinAttackRange(player, enemy, range) {
-    const distance = calculateDistance(player.x + player.width / 2, player.y + player.height / 2,
-                                       enemy.x + enemy.width / 2, enemy.y + enemy.height / 2);
-    return distance <= range;
-}
-
-function attackEnemy(player, enemy) {
-  const attackRange = 40;  // A distância do ataque do jogador
-  const distance = calculateDistance(
-      player.x + player.width / 2,
-      player.y + player.height / 2,
-      enemy.x + enemy.width / 2,
-      enemy.y + enemy.height / 2
-  );
-
-  if (distance <= attackRange && enemy.isAlive) {
-      enemy.life -= 50; // Reduz 50 de vida no inimigo
-      console.log(`Inimigo atingido! Vida restante: ${enemy.life}`);
-
-  if (enemy.life <= 0) {
-      defeatedEnemies++;
-      enemy.isAlive = false;
-      enemy.isExploding = true;
-      enemy.explosionStartTime = performance.now(); // Marca o início da explosão
-      console.log('Inimigo derrotado! Iniciando explosão.');
-      }
-  }
-
-}
-
-
-function onPlayerAttack(player, enemy) {
-    if (player.isAttacking) {
-        attackEnemy(player, enemy);
-    }
-}
-
-
-function drawEnemy() {
-  if (!npc.dialogueCompleted && enemy.isAlive) {
-    // Desenha o inimigo normalmente, caso ele esteja vivo e o diálogo não tenha sido completado
-    const frameX = enemy.frameX;
-    const frameY = enemy.frameY;
-
-    const drawX = enemy.x - camera.x;
-    const drawY = enemy.y - camera.y;
-
-    ctx.drawImage(
-      enemyImage,
-      frameX * enemy.width, frameY * enemy.height,
-      enemy.width, enemy.height,
-      drawX, drawY,
-      enemy.width, enemy.height
-    );
-  } else if (enemy.isExploding) {
-    // Tempo de explosão (em milissegundos)
-    const explosionDuration = 1000;  // Duração total da animação de explosão em milissegundos
-    const frameDuration = explosionDuration / 12; // Tempo por frame (12 frames no total)
-    const elapsedTime = performance.now() - enemy.explosionStartTime;
-    const frameIndex = Math.floor(elapsedTime / frameDuration); // Determina o frame atual com base no tempo
-
-    if (elapsedTime < explosionDuration) {
-      const columns = 4; // 4 colunas na sprite sheet
-      const rows = 3;    // 3 linhas na sprite sheet
-      const frameX = frameIndex % columns;   // Determina a posição X do frame
-      const frameY = Math.floor(frameIndex / columns); // Determina a posição Y do frame
-
-      // Cada frame da explosão é 180x180 px
-      const frameWidth = 180;
-      const frameHeight = 180;
-
-      // Desenha a explosão
-      ctx.drawImage(
-        explosionSprite, 
-        frameX * frameWidth, frameY * frameHeight, // Posição do frame na sprite sheet
-        frameWidth, frameHeight,                  // Tamanho do frame
-        enemy.x - camera.x, enemy.y - camera.y,    // Posição do inimigo na tela
-        enemy.width, enemy.height                 // Tamanho do desenho no canvas
-      );
-    } else {
-      // Finaliza a explosão e chama a função para renascer o inimigo
-      enemy.isExploding = false;
-      respawnEnemy(); // Chama a função que irá "renascer" o inimigo
-      console.log('Explosão concluída.');
-    }
-  }
-}
-
-function showVictoryImage() {
-  // Desenha a imagem de vitória no centro da tela
-  const x = (canvas.width - victoryImage.width) / 2;
-  const y = (canvas.height - victoryImage.height) / 2;
-  ctx.drawImage(victoryImage, x, y);
-}
-
-// Função para atualizar o estado do inimigo
-  function updateEnemies(enemies) {
-    if (enemy.isAlive && enemy.life <= 0) {
-      enemy.isAlive = false;  // Marca o inimigo como morto
-      enemy.isExploding = true; // Começa a animação de explosão
-      enemy.explosionStartTime = Date.now();  // Registra o tempo de início da explosão
-      console.log("Inimigo derrotado!");
-
-      // Incrementa o contador de inimigos derrotados
-      defeatedEnemies++;
-
-      // Verifica se todos os inimigos foram derrotados
-      if (defeatedEnemies === totalEnemies) {
-        showVictoryImage(); // Exibe a mensagem de vitória
-      }
-
-      // Espera 1 segundo para renascer
-      setTimeout(respawnEnemy, 1000);  // Aguarda 1 segundo antes de renascer
-  }
-
-    for (let i = enemies.length - 1; i >= 0; i--) {
-        const enemy = enemies[i];
-
-        // Remove inimigos cuja explosão foi concluída
-        if (!enemy.isAlive && !enemy.isExploding) {
-            enemies.splice(i, 1); // Remove o inimigo da lista
-            console.log('Inimigo removido do jogo.');
-        }
-    }
-}
-
-
-  // Aqui podemos adicionar lógica para atualizar animação de explosão, se necessário.
-  if (enemy.isExploding) {
-      const explosionDuration = 1000;  // Explosão dura 1 segundo
-      const timeElapsed = Date.now() - enemy.explosionStartTime;
-
-      if (timeElapsed > explosionDuration) {
-          enemy.isExploding = false;  // Para a animação de explosão depois de 1 segundo
-          respawnEnemy();  // Renova o inimigo
-      }
-  }
-
-// Função de ataque do inimigo
-function enemyAttack() {
-  const attackRange = 20; // Novo alcance de ataque reduzido
-  const distance = calculateDistance(
-      player.x + player.width / 2,
-      player.y + player.height / 2,
-      enemy.x + enemy.width / 2,
-      enemy.y + enemy.height / 2
-  );
-
-  if (distance <= attackRange && enemy.isAlive) {
-    const currentTime = Date.now();
-    if (currentTime - enemy.lastAnimationUpdate >= 1000) { // Intervalo de ataque a cada 1s
-      takeDamage(1); // Jogador perde 1 de vida
-      console.log("O inimigo atacou!");
-      enemy.lastAnimationUpdate = currentTime;
-    }
-  }
-}
-// Atualizar detecção de ataque do jogador
-function checkPlayerAttack() {
-  if (player.isAttacking) {
-    const playerCenterX = player.x + player.width / 2;
-    const playerCenterY = player.y + player.height / 2;
-
-    const enemyCenterX = enemy.x + enemy.width / 2;
-    const enemyCenterY = enemy.y + enemy.height / 2;
-
-    const distance = Math.sqrt(
-      Math.pow(playerCenterX - enemyCenterX, 2) +
-      Math.pow(playerCenterY - enemyCenterY, 2)
-    );
-
-    if (distance < 200) { // Alcance do ataque
-      enemy.vidas -= 50; // Reduz vida do inimigo
-      console.log("Ataque bem-sucedido no inimigo!");
-      if (enemy.vidas <= 0) {
-        console.log("Inimigo derrotado!");
-      }
-    }
-  }
-}
-
-// Função para verificar diálogos completos
-function allDialoguesCompleted() {
-  return npc.every((n) => n.dialogueCompleted);
-}
-
-// Função para verificar colisão entre o inimigo e o jogador
-function checkEnemyCollision() {
-  const playerLeft = player.x;
-  const playerRight = player.x + player.width;
-  const playerTop = player.y;
-  const playerBottom = player.y + player.height;
-
-  const enemyLeft = enemy.x;
-  const enemyRight = enemy.x + enemy.width;
-  const enemyTop = enemy.y;
-  const enemyBottom = enemy.y + enemy.height;
-
-  // Verifica se há colisão
-
- 
-  if (playerRight > enemyLeft && playerLeft < enemyRight && playerBottom > enemyTop && playerTop < enemyBottom && enemy.isAlive) {
-    takeDamage(1); // Chama a função de dano (reduz a vida do jogador)
-  
-}
-}
-
-// Função para mover o jogador
-function movePlayer() {
-  player.isMoving = false;
-
-  const maxX = mapWidth - player.width;
-  const maxY = mapHeight - player.height;
-
-  if (keys['ArrowUp'] && player.y > 0 && !player.isAttacking && !checkCollision(player.x, player.y - player.speed)) {
-    player.y -= player.speed;
-    player.frameY = 2;
-    player.direction = 'up';
-    player.isMoving = true;
-  }
-  if (keys['ArrowDown'] && player.y < maxY && !player.isAttacking && !checkCollision(player.x, player.y + player.height + player.speed)) {
-    player.y += player.speed;
-    player.frameY = 0;
-    player.direction = 'down';
-    player.isMoving = true;
-  }
-  if (keys['ArrowLeft'] && player.x > 0 && !player.isAttacking && !checkCollision(player.x - player.speed, player.y)) {
-    player.x -= player.speed;
-    player.frameY = 3;
-    player.direction = 'left';
-    player.isMoving = true;
-  }
-  if (keys['ArrowRight'] && player.x < maxX && !player.isAttacking && !checkCollision(player.x + player.width + player.speed, player.y)) {
-    player.x += player.speed;
-    player.frameY = 1;
-    player.direction = 'right';
-    player.isMoving = true;
-  }
-
-  if (keys[' ']) {
-    if (!player.isAttacking) {
-      player.isAttacking = true;
-      player.attackDuration = 0;
-      if (player.direction === 'down') player.attackFrameY = 4;
-      if (player.direction === 'up') player.attackFrameY = 5;
-      if (player.direction === 'right') player.attackFrameY = 6;
-      if (player.direction === 'left') player.attackFrameY = 7;
-    }
-  }
-}
-
-const camera = {
-  x: 0,
-  y: 0,
-  width: canvas.width,
-  height: canvas.height,
-};
-
-// Atualiza a posição da câmera para centralizar no jogador
-function updateCamera() {
-  camera.x = Math.max(0, Math.min(player.x - camera.width / 2, mapWidth - camera.width));
-  camera.y = Math.max(0, Math.min(player.y - camera.height / 2, mapHeight - camera.height));
-}
-
-// Função para desenhar os corações de vida
-function drawLives() {
-  const heartSize = 20; // Tamanho de cada coração
-  const startX = 10; // Posição inicial no eixo X (fixa na tela)
-  const startY = 10; // Posição inicial no eixo Y (fixa na tela)
-  const spacing = 5; // Espaçamento entre os corações
-
-  for (let i = 0; i < player.lives; i++) {
-    const x = startX + (heartSize + spacing) * i;
-    ctx.drawImage(heartImage, x, startY, heartSize, heartSize);
-  }
-}
-
-// Função para desenhar o mapa
-function drawMap() {
-  if (!mapData || !mapData.layers) {
-    console.error("Erro: Mapa ou camadas não carregadas corretamente.");
+(function () {
+  'use strict';
+
+  const startScreen = document.getElementById('start-screen');
+  const pauseScreen = document.getElementById('pause-screen');
+  const errorScreen = document.getElementById('error-screen');
+  const errorMessageEl = document.getElementById('error-message');
+  const loadingStatusEl = document.getElementById('loading-status');
+
+  const startButton = document.getElementById('start-button');
+  const pauseButton = document.getElementById('pause-button');
+  const resumeButton = document.getElementById('resume-button');
+  const pauseRestartButton = document.getElementById('pause-restart-button');
+  const restartButton = document.getElementById('restart-button');
+  const soundButton = document.getElementById('sound-button');
+  const retryButton = document.getElementById('retry-button');
+
+  const canvas = document.getElementById('gameCanvas');
+  if (!canvas) {
     return;
   }
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    return;
+  }
+  ctx.imageSmoothingEnabled = false;
 
-  const { layers, width } = mapData;
+  const mapData = typeof TileMaps !== 'undefined' ? TileMaps['mapaPrincipal'] : null;
+  const tileSize = 16;
+  const mapWidth = mapData ? mapData.width * tileSize : 0;
+  const mapHeight = mapData ? mapData.height * tileSize : 0;
 
-  layers.forEach((layer, layerIndex) => {
-    if (!layer.data) {
-      console.error(`Erro: Dados da camada ${layerIndex} ausentes.`);
+  // Assets do jogo com preloader e fallback de erro
+  const assetSources = {
+    tileset: './img/Overworld.png',
+    victory: './img/v.png',
+    gameOver: './img/gameover.png',
+    character: './img/character.png',
+    heart: './img/Heart.png',
+    enemy: './img/log.png',
+    explosion: './img/explosion.png',
+    npc: './img/NPC_test.png',
+  };
+
+  const assets = {};
+  let assetsLoaded = false;
+
+  function loadAssets() {
+    loadingStatusEl.textContent = 'Carregando recursos...';
+    startButton.disabled = true;
+    errorScreen.classList.add('hidden');
+
+    if (!mapData || !Array.isArray(mapData.layers)) {
+      showError('Mapa principal não encontrado ou inválido.');
       return;
     }
 
-    const { data } = layer;
+    const entries = Object.entries(assetSources);
+    const promises = entries.map(([key, src]) => {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          assets[key] = img;
+          resolve();
+        };
+        img.onerror = () => {
+          reject(new Error(`Falha ao carregar imagem: ${src}`));
+        };
+        img.src = src;
+      });
+    });
 
-    data.forEach((tile, index) => {
-      if (tile !== 0) {
-        const sourceX = (tile - 1) % 40 * tileSize;
-        const sourceY = Math.floor((tile - 1) / 40) * tileSize;
+    Promise.all(promises)
+      .then(() => {
+        assetsLoaded = true;
+        loadingStatusEl.textContent = 'Pronto para jogar!';
+        startButton.disabled = false;
+      })
+      .catch((err) => {
+        assetsLoaded = false;
+        showError(err.message || 'Falha ao carregar recursos do jogo.');
+      });
+  }
 
-        const destX = (index % width) * tileSize - camera.x;
-        const destY = Math.floor(index / width) * tileSize - camera.y;
+  function showError(message) {
+    errorMessageEl.textContent = message;
+    errorScreen.classList.remove('hidden');
+  }
 
-        if (
-          destX + tileSize > 0 &&
-          destX < camera.width &&
-          destY + tileSize > 0 &&
-          destY < camera.height
-        ) {
-          ctx.drawImage(tilesetImage, sourceX, sourceY, tileSize, tileSize, destX, destY, tileSize, tileSize);
+  // Sintetizador chiptune 8-bit original via Web Audio API (substitui MP3 sem licença confirmada)
+  const chiptune = {
+    ctx: null,
+    enabled: false,
+    timerId: null,
+    step: 0,
+    melody: [261.63, 329.63, 392.0, 523.25, 392.0, 329.63, 293.66, 349.23, 440.0, 349.23, 329.63, 293.66],
+    init() {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          this.ctx = new AudioCtx();
+        }
+      }
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+    },
+    playNote(freq, duration = 0.16, type = 'square', volume = 0.035) {
+      if (!this.ctx || !this.enabled) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(volume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    },
+    playSfx(kind) {
+      if (!this.enabled) return;
+      this.init();
+      if (kind === 'attack') this.playNote(520, 0.08, 'sawtooth', 0.05);
+      if (kind === 'hit') this.playNote(180, 0.14, 'triangle', 0.06);
+      if (kind === 'victory') this.playNote(659.25, 0.25, 'square', 0.05);
+    },
+    start() {
+      if (!this.enabled) return;
+      this.init();
+      if (this.timerId) return;
+      this.timerId = window.setInterval(() => {
+        if (!this.enabled || isPaused || isGameOver || isVictory || !gameStarted) return;
+        const freq = this.melody[this.step % this.melody.length];
+        this.playNote(freq, 0.17, 'square', 0.025);
+        this.step++;
+      }, 240);
+    },
+    stop() {
+      if (this.timerId) {
+        window.clearInterval(this.timerId);
+        this.timerId = null;
+      }
+    },
+    toggle() {
+      this.enabled = !this.enabled;
+      soundButton.textContent = this.enabled ? 'Som: ON' : 'Som: OFF';
+      soundButton.setAttribute('aria-pressed', String(this.enabled));
+      if (this.enabled) {
+        this.start();
+      } else {
+        this.stop();
+      }
+    },
+  };
+
+  // Estado principal do jogo
+  let gameStarted = false;
+  let isPaused = false;
+  let isGameOver = false;
+  let isVictory = false;
+  let animationFrameId = null;
+  let respawnTimerId = null;
+  let lastFrameTime = 0;
+
+  const targetFPS = 60;
+  const frameDuration = 1000 / targetFPS;
+  const totalEnemies = 3;
+  let defeatedEnemies = 0;
+  let attackHitRegistered = false;
+
+  const player = {
+    x: 100,
+    y: 100,
+    width: 16,
+    height: 32,
+    frameX: 0,
+    frameY: 0,
+    attackFrameX: 0,
+    attackFrameY: 4,
+    speed: 1.4,
+    direction: 'down',
+    isMoving: false,
+    isAttacking: false,
+    animationSpeed: 100,
+    lastAnimationUpdate: 0,
+    lives: 3,
+    maxLives: 5,
+    invulnerable: false,
+    invulnerabilityDuration: 2200,
+    lastDamageTime: 0,
+  };
+
+  const enemy = {
+    x: 200,
+    y: 400,
+    width: 32,
+    height: 32,
+    frameX: 0,
+    frameY: 0,
+    speed: 0.7,
+    animationSpeed: 200,
+    lastAnimationUpdate: 0,
+    lastAttackTime: 0,
+    life: 100,
+    isAlive: true,
+    isExploding: false,
+    explosionStartTime: 0,
+    deathCount: 0,
+  };
+
+  const camera = {
+    x: 0,
+    y: 0,
+    width: canvas.width,
+    height: canvas.height,
+  };
+
+  function createInitialNPCs() {
+    return [
+      {
+        x: 350,
+        y: 37,
+        width: 16,
+        height: 32,
+        frameX: 0,
+        frameY: 0,
+        lastAnimationUpdate: 0,
+        animationSpeed: 200,
+        dialogue: [
+          { speaker: 'npc', text: 'Olá, viajante! Você está perdido?' },
+          { speaker: 'player', text: 'Não estou perdido, só explorando o local.' },
+          { speaker: 'npc', text: 'Bem, cuidado! Há perigos à frente.' },
+          { speaker: 'player', text: 'Obrigado pelo aviso! Vou me preparar.' },
+        ],
+        dialogueIndex: 0,
+        dialogueCompleted: false,
+        visible: false,
+        dialogueStarted: false,
+      },
+      {
+        x: 113,
+        y: 242,
+        width: 16,
+        height: 32,
+        frameX: 0,
+        frameY: 0,
+        lastAnimationUpdate: 0,
+        animationSpeed: 200,
+        dialogue: [
+          { speaker: 'npc', text: 'O sol está forte hoje, não acha?' },
+          { speaker: 'player', text: 'Sim, vou buscar sombra logo.' },
+          { speaker: 'npc', text: 'Boa ideia, tome cuidado com os inimigos.' },
+        ],
+        dialogueIndex: 0,
+        dialogueCompleted: false,
+        visible: false,
+        dialogueStarted: false,
+      },
+      {
+        x: 738,
+        y: 325,
+        width: 16,
+        height: 32,
+        frameX: 0,
+        frameY: 0,
+        lastAnimationUpdate: 0,
+        animationSpeed: 200,
+        dialogue: [
+          { speaker: 'npc', text: 'Você já ouviu as histórias deste lugar?' },
+          { speaker: 'player', text: 'Ainda não, o que há para saber?' },
+          { speaker: 'npc', text: 'Dizem que há um tesouro escondido aqui perto.' },
+          { speaker: 'player', text: 'Interessante! Vou procurar por ele.' },
+        ],
+        dialogueIndex: 0,
+        dialogueCompleted: false,
+        visible: false,
+        dialogueStarted: false,
+      },
+    ];
+  }
+
+  let npcs = createInitialNPCs();
+
+  const keys = Object.create(null);
+
+  function calculateDistance(x1, y1, x2, y2) {
+    return Math.hypot(x2 - x1, y2 - y1);
+  }
+
+  function checkCollision(x, y) {
+    if (!mapData || !mapData.layers) return false;
+    const collisionLayer = mapData.layers.find((layer) => layer.name === 'colisao');
+    if (!collisionLayer || !collisionLayer.data) return false;
+
+    const tileX = Math.floor(x / tileSize);
+    const tileY = Math.floor(y / tileSize);
+    if (tileX < 0 || tileY < 0 || tileX >= mapData.width || tileY >= mapData.height) {
+      return true;
+    }
+    const tileIndex = tileY * mapData.width + tileX;
+    return collisionLayer.data[tileIndex] === 1441;
+  }
+
+  function takeDamage(amount) {
+    const now = Date.now();
+    if (!player.invulnerable && player.lives > 0) {
+      player.lives = Math.max(0, player.lives - amount);
+      player.invulnerable = true;
+      player.lastDamageTime = now;
+      chiptune.playSfx('hit');
+      if (player.lives <= 0) {
+        isGameOver = true;
+      }
+    }
+  }
+
+  function updatePlayerState() {
+    if (player.invulnerable && Date.now() - player.lastDamageTime > player.invulnerabilityDuration) {
+      player.invulnerable = false;
+    }
+  }
+
+  function respawnEnemy() {
+    if (respawnTimerId) {
+      window.clearTimeout(respawnTimerId);
+      respawnTimerId = null;
+    }
+    if (enemy.deathCount < totalEnemies - 1 && !isGameOver && !isVictory) {
+      respawnTimerId = window.setTimeout(() => {
+        if (isGameOver || isVictory) return;
+        enemy.x = 200 + Math.random() * 200;
+        enemy.y = 320 + Math.random() * 140;
+        enemy.life = 100;
+        enemy.isAlive = true;
+        enemy.isExploding = false;
+        enemy.deathCount++;
+        respawnTimerId = null;
+      }, 2500);
+    }
+  }
+
+  function triggerPlayerAttack() {
+    if (player.isAttacking || isPaused || isGameOver || isVictory) return;
+    player.isAttacking = true;
+    player.attackFrameX = 0;
+    attackHitRegistered = false;
+    if (player.direction === 'down') player.attackFrameY = 4;
+    if (player.direction === 'up') player.attackFrameY = 5;
+    if (player.direction === 'right') player.attackFrameY = 6;
+    if (player.direction === 'left') player.attackFrameY = 7;
+    chiptune.playSfx('attack');
+  }
+
+  function processPlayerAttackHit() {
+    if (!player.isAttacking || attackHitRegistered || !enemy.isAlive) return;
+    const attackRange = 46;
+    const distance = calculateDistance(
+      player.x + player.width / 2,
+      player.y + player.height / 2,
+      enemy.x + enemy.width / 2,
+      enemy.y + enemy.height / 2
+    );
+
+    if (distance <= attackRange) {
+      attackHitRegistered = true;
+      enemy.life -= 50;
+      if (enemy.life <= 0) {
+        defeatedEnemies++;
+        enemy.isAlive = false;
+        enemy.isExploding = true;
+        enemy.explosionStartTime = performance.now();
+        if (defeatedEnemies >= totalEnemies) {
+          isVictory = true;
+          chiptune.playSfx('victory');
+        }
+      }
+    }
+  }
+
+  function movePlayer() {
+    player.isMoving = false;
+    const maxX = Math.max(0, mapWidth - player.width);
+    const maxY = Math.max(0, mapHeight - player.height);
+
+    if (!player.isAttacking) {
+      if (keys['ArrowUp'] && player.y > 0 && !checkCollision(player.x + 8, player.y - player.speed)) {
+        player.y -= player.speed;
+        player.frameY = 2;
+        player.direction = 'up';
+        player.isMoving = true;
+      }
+      if (keys['ArrowDown'] && player.y < maxY && !checkCollision(player.x + 8, player.y + player.height + player.speed)) {
+        player.y += player.speed;
+        player.frameY = 0;
+        player.direction = 'down';
+        player.isMoving = true;
+      }
+      if (keys['ArrowLeft'] && player.x > 0 && !checkCollision(player.x - player.speed, player.y + 16)) {
+        player.x -= player.speed;
+        player.frameY = 3;
+        player.direction = 'left';
+        player.isMoving = true;
+      }
+      if (keys['ArrowRight'] && player.x < maxX && !checkCollision(player.x + player.width + player.speed, player.y + 16)) {
+        player.x += player.speed;
+        player.frameY = 1;
+        player.direction = 'right';
+        player.isMoving = true;
+      }
+    }
+
+    if (keys[' ']) {
+      triggerPlayerAttack();
+    }
+  }
+
+  function updateAnimation() {
+    const now = Date.now();
+    if (now - player.lastAnimationUpdate >= player.animationSpeed) {
+      player.lastAnimationUpdate = now;
+      if (player.isAttacking) {
+        player.attackFrameX = (player.attackFrameX + 1) % 4;
+        if (player.attackFrameX === 0) {
+          player.isAttacking = false;
+          attackHitRegistered = false;
+        }
+      } else if (player.isMoving) {
+        player.frameX = (player.frameX + 1) % 4;
+      } else {
+        player.frameX = 0;
+      }
+    }
+  }
+
+  function moveEnemy() {
+    if (!enemy.isAlive) return;
+    if (!npcs[0].dialogueCompleted) return;
+
+    const dx = player.x - enemy.x;
+    const dy = player.y - enemy.y;
+    const distance = Math.hypot(dx, dy);
+
+    if (distance > 12) {
+      enemy.x += (dx / distance) * enemy.speed;
+      enemy.y += (dy / distance) * enemy.speed;
+
+      const now = Date.now();
+      if (now - enemy.lastAnimationUpdate >= enemy.animationSpeed) {
+        enemy.lastAnimationUpdate = now;
+        enemy.frameX = (enemy.frameX + 1) % 3;
+      }
+    } else {
+      const now = Date.now();
+      if (now - enemy.lastAttackTime >= 1000) {
+        enemy.lastAttackTime = now;
+        takeDamage(1);
+      }
+    }
+  }
+
+  function checkEnemyCollision() {
+    if (!enemy.isAlive) return;
+    const hit =
+      player.x + player.width > enemy.x &&
+      player.x < enemy.x + enemy.width &&
+      player.y + player.height > enemy.y &&
+      player.y < enemy.y + enemy.height;
+
+    if (hit) {
+      takeDamage(1);
+    }
+  }
+
+  function updateCamera() {
+    camera.x = Math.max(0, Math.min(player.x - camera.width / 2, mapWidth - camera.width));
+    camera.y = Math.max(0, Math.min(player.y - camera.height / 2, mapHeight - camera.height));
+  }
+
+  function updateNPCs() {
+    const now = Date.now();
+    npcs.forEach((n) => {
+      if (now - n.lastAnimationUpdate >= n.animationSpeed) {
+        n.lastAnimationUpdate = now;
+        n.frameX = (n.frameX + 1) % 4;
+      }
+      const distance = calculateDistance(player.x, player.y, n.x, n.y);
+      n.visible = distance <= 55;
+      if (!n.visible) {
+        n.dialogueStarted = false;
+      }
+    });
+  }
+
+  function interactWithNPC() {
+    if (isPaused || isGameOver || isVictory || !gameStarted) return;
+    npcs.forEach((n) => {
+      if (!n.visible || n.dialogueCompleted) return;
+      if (!n.dialogueStarted) {
+        n.dialogueStarted = true;
+        n.dialogueIndex = 0;
+      } else {
+        n.dialogueIndex++;
+        if (n.dialogueIndex >= n.dialogue.length) {
+          n.dialogueCompleted = true;
+          n.dialogueStarted = false;
         }
       }
     });
-  });
-}
-
-// Função para desenhar o personagem
-function drawPlayer() {
-  let frameX = player.frameX;
-  let frameY = player.frameY;
-
-  const drawX = player.x - camera.x;
-  const drawY = player.y - camera.y;
-
-  if (player.isAttacking) {
-    frameX = player.attackFrameX;
-    frameY = player.attackFrameY;
-    ctx.drawImage(
-      characterImage,
-      frameX * player.width * 2, frameY * player.height,
-      player.width * 2, player.height,
-      drawX - player.width / 2, drawY,
-      player.width * 2, player.height
-    );
-  } else {
-    ctx.drawImage(
-      characterImage,
-      frameX * player.width, frameY * player.height,
-      player.width, player.height,
-      drawX, drawY,
-      player.width, player.height
-    );
   }
-}
 
-const npc = [
-  {
-    x: 350,
-    y: 37,
-    width: 16,
-    height: 32,
-    frameX: 0,
-    frameY: 0,
-    speed: 0.5,
-    lastAnimationUpdate: 0,
-    animationSpeed: 200,
-    dialogue: [
-      { speaker: 'player', text: " " },
-      { speaker: 'npc', text: "Olá, viajante! Você está perdido?" },
-      { speaker: 'player', text: "Não estou perdido, só explorando o local." },
-      { speaker: 'npc', text: "Bem, cuidado! Há perigos à frente." },
-      { speaker: 'player', text: "Obrigado pelo aviso! Vou me preparar." },
-    ],
-    dialogueIndex: 0,
-    dialogueCompleted: false,
-    visible: false,
-    activationArea: { x: 350, y: 40, width: 100, height: 100 },
-    dialogueStarted: false,
-  },
-  {
-    x: 113,
-    y: 242,
-    width: 16,
-    height: 32,
-    frameX: 0,
-    frameY: 0,
-    speed: 0.5,
-    lastAnimationUpdate: 0,
-    animationSpeed: 200,
-    dialogue: [
-      { speaker: 'player', text: " " },
-      { speaker: 'npc', text: "O sol está forte hoje, não acha?" },
-      { speaker: 'player', text: "Sim, vou buscar sombra logo." },
-      { speaker: 'npc', text: "Boa ideia, tome cuidado com os inimigos." },
-    ],
-    dialogueIndex: 0,
-    dialogueCompleted: false,
-    visible: false,
-    activationArea: { x: 200, y: 300, width: 100, height: 100 },
-    dialogueStarted: false,
-  },
-  {
-    x: 738,
-    y: 325,
-    width: 16,
-    height: 32,
-    frameX: 0,
-    frameY: 0,
-    speed: 0.5,
-    lastAnimationUpdate: 0,
-    animationSpeed: 200,
-    dialogue: [
-      { speaker: 'player', text: " " },
-      { speaker: 'npc', text: "Você já ouviu as histórias deste lugar?" },
-      { speaker: 'player', text: "Ainda não, o que há para saber?" },
-      { speaker: 'npc', text: "Dizem que há um tesouro escondido aqui perto." },
-      { speaker: 'player', text: "Interessante! Vou procurar por ele." },
-    ],
-    dialogueIndex: 0,
-    dialogueCompleted: false,
-    visible: false,
-    activationArea: { x: 500, y: 100, width: 100, height: 100 },
-    dialogueStarted: false,
-  },
-];
-
-function moveNPC() {
-  const currentTime = Date.now();
-
-  // // Atualizar animação
-  if (currentTime - npc.lastAnimationUpdate >= npc.animationSpeed) {
-    npc.lastAnimationUpdate = currentTime;
-    npc.frameX = (npc.frameX + 1) % 4; // Alterna entre os quadros
-  }
-}
-
-// Controle da interação com o diálogo
-window.addEventListener('keydown', (e) => {  
-  npc.forEach((npc) => {  
-    if (npc.visible && (e.key === 'q' || e.key === 'Q') && !npc.dialogueStarted) {  
-      npc.dialogueStarted = true;  
-      npc.dialogueIndex = 0;  
-    }  
-    
-    // Avançar diálogo com q  
-    if (npc.visible && npc.dialogueStarted && (e.key === 'q' || e.key === 'Q') && !npc.dialogueCompleted) {  
-      npc.dialogueIndex++;  
-
-      if (npc.dialogueIndex >= npc.dialogue.length) {  
-        npc.dialogueCompleted = true;  
-        npc.dialogueStarted = false;  
-        npc.visible = false;  
-      }  
-    }  
-  });  
-});  
-
-function updateNPC() {
-  const currentTime = Date.now();
-
-  npc.forEach((n) => {
-    // Atualizar animação
-    if (currentTime - n.lastAnimationUpdate >= n.animationSpeed) {
-      n.lastAnimationUpdate = currentTime;
-      n.frameX = (n.frameX + 1) % 4; // Alterna entre os quadros
-    }
-
-    // Verificar se o jogador está na área de ativação (circular)
-    const dx = player.x - n.x;
-    const dy = player.y - n.y;
-    const distance = Math.sqrt(dx * dx + dy * dy);
-
-    if (distance <= 50) { // 50 é o raio da área de ativação
-      n.visible = true;
-    } else {
-      n.visible = false;
-    }
-  });
-}
-
-function drawNPC() {
-  npc.forEach((n) => {
-    ctx.drawImage(
-      npcImage,
-      n.frameX * n.width,
-      n.frameY * n.height,
-      n.width,
-      n.height,
-      n.x - camera.x,
-      n.y - camera.y,
-      n.width,
-      n.height
-    );
-
-    // Desenhar área de ativação (opcional, para debug)
-    if (n.visible) {
-      ctx.beginPath();
-      ctx.arc(n.x - camera.x, n.y - camera.y, 50, 0, Math.PI * 2); // Raio 50
-      ctx.strokeStyle = "rgba(255, 0, 0, 0.5)";
-      ctx.stroke();
-    }
-  });
-}
-
-function handleNPCDialogue() {  
-  npc.forEach((npc) => {  
-    if (npc.visible && !npc.dialogueCompleted && npc.dialogueStarted) {  
-      const dialogueBoxWidth = canvas.width * 0.8;  
-      const dialogueBoxHeight = 100; // Aumentei a altura para mostrar tanto NPC quanto Player  
-      const dialogueBoxX = (canvas.width - dialogueBoxWidth) / 2;  
-      const dialogueBoxY = canvas.height - dialogueBoxHeight - 10;  
-
-      // Fundo da caixa de diálogo  
-      ctx.fillStyle = "rgba(0, 0, 0, 0.8)";  
-      ctx.fillRect(dialogueBoxX, dialogueBoxY, dialogueBoxWidth, dialogueBoxHeight);  
-
-      ctx.fillStyle = "white";  
-      ctx.font = "16px Arial";  
-      ctx.textAlign = "left";  
-
-      const currentDialogue = npc.dialogue[npc.dialogueIndex];  
-      
-      // Mostrar nome do speaker  
-      ctx.fillStyle = currentDialogue.speaker === 'npc' ? 'yellow' : 'lightblue';  
-      ctx.fillText(currentDialogue.speaker.toUpperCase(), dialogueBoxX + 10, dialogueBoxY + 25);  
-      
-      // Mostrar texto do diálogo  
-      ctx.fillStyle = "white";  
-      ctx.fillText(currentDialogue.text, dialogueBoxX + 10, dialogueBoxY + 50);  
-    }  
-  });  
-}  
-
-function checkNPCActivation() {  
-  npc.forEach((npc) => {  
-    if (!npc.visible && !npc.dialogueCompleted) {  
-      const playerInArea =  
-        player.x + player.width > npc.activationArea.x &&  
-        player.x < npc.activationArea.x + npc.activationArea.width &&  
-        player.y + player.height > npc.activationArea.y &&  
-        player.y < npc.activationArea.y + npc.activationArea.height;  
-
-      if (playerInArea) {  
-        npc.visible = true;  
-        // Adicionar mensagem de instrução  
-        console.log("Pressione 'q' para iniciar o diálogo com o NPC");  
-      }  
-    }  
-  });  
-}  
-
-function updateNPCAnimation(npc) {
-  const currentTime = Date.now();
-  if (currentTime - npc.lastAnimationUpdate >= 200) { // Velocidade da animação (200ms por frame)
-    npc.lastAnimationUpdate = currentTime;
-    npc.frameX = (npc.frameX + 1) % 4; // Cicla pelos frames horizontais (ajuste se tiver mais ou menos frames)
-  }
-}
-
-function updateAllNPCs() {
-  npc.forEach(updateNPCAnimation);
-}
-
-window.addEventListener('keydown', (e) => {
-  if ((e.key === 'r' || e.key === 'R') && isGameOver) {
-    resetGame(); // Chama a função para reiniciar o jogo
-  }
-});
-
-// Musica 
-const musicaFundo = new Audio('musicas/musica1.mp3'); // bota a tua msc aq
-musicaFundo.loop = true;
-musicaFundo.volume = 1;
-
-function tocarMusicaFundo() {
-    musicaFundo.play().catch((error) => {
-        console.error("Erro ao tentar tocar a música:", error);
+  function drawMap() {
+    const { layers, width } = mapData;
+    layers.forEach((layer) => {
+      if (!layer.data) return;
+      const { data } = layer;
+      for (let index = 0; index < data.length; index++) {
+        const tile = data[index];
+        if (tile !== 0) {
+          const sourceX = ((tile - 1) % 40) * tileSize;
+          const sourceY = Math.floor((tile - 1) / 40) * tileSize;
+          const destX = (index % width) * tileSize - camera.x;
+          const destY = Math.floor(index / width) * tileSize - camera.y;
+          if (
+            destX + tileSize > 0 &&
+            destX < camera.width &&
+            destY + tileSize > 0 &&
+            destY < camera.height
+          ) {
+            ctx.drawImage(
+              assets.tileset,
+              sourceX,
+              sourceY,
+              tileSize,
+              tileSize,
+              Math.floor(destX),
+              Math.floor(destY),
+              tileSize,
+              tileSize
+            );
+          }
+        }
+      }
     });
-}
-
-document.body.addEventListener('click', () => {
-    tocarMusicaFundo();
-});
-
-let lastFrameTime = 0; // Armazena o tempo do último frame
-const targetFPS = 75; // Define o FPS alvo
-const frameDuration = 1000 / targetFPS; // Duração de cada frame em milissegundos
-
-function gameLoop(currentTime) {
-  // Se o jogo já acabou (ou seja, todos os inimigos foram derrotados), não faz mais nada
-  if (defeatedEnemies === totalEnemies) {
-    showVictoryImage();
-    return; // Interrompe o loop do jogo
-}
-
-  // Calcula o tempo desde o último frame
-  const deltaTime = currentTime - lastFrameTime;
-
-  // Se ainda não passou tempo suficiente, espera
-  if (deltaTime < frameDuration) {
-    requestAnimationFrame(gameLoop);
-    return;
   }
 
-  lastFrameTime = currentTime;
+  function drawPlayer() {
+    const drawX = Math.floor(player.x - camera.x);
+    const drawY = Math.floor(player.y - camera.y);
 
-  ctx.clearRect(0, 0, canvas.width, canvas.height); // Limpa o canvas
-  if (isGameOver) {
-    // Exibe a tela de Game Over
-    drawGameOverImage();
-    return; // Interrompe o loop enquanto está no estado de "Game Over"
+    if (player.invulnerable && Math.floor(Date.now() / 120) % 2 === 0) {
+      ctx.globalAlpha = 0.5;
+    }
+
+    if (player.isAttacking) {
+      ctx.drawImage(
+        assets.character,
+        player.attackFrameX * player.width * 2,
+        player.attackFrameY * player.height,
+        player.width * 2,
+        player.height,
+        drawX - player.width / 2,
+        drawY,
+        player.width * 2,
+        player.height
+      );
+    } else {
+      ctx.drawImage(
+        assets.character,
+        player.frameX * player.width,
+        player.frameY * player.height,
+        player.width,
+        player.height,
+        drawX,
+        drawY,
+        player.width,
+        player.height
+      );
+    }
+    ctx.globalAlpha = 1;
   }
 
-  // Atualizações normais do jogo
-  updateCamera(deltaTime); // Atualiza a câmera
-  drawMap(); // Desenha o mapa
-  movePlayer(deltaTime); // Movimenta o jogador proporcional ao tempo
-  updateAnimation(deltaTime); // Atualiza a animação do jogador proporcional ao tempo
-  drawPlayer(); // Desenha o jogador
+  function drawNPCs() {
+    npcs.forEach((n) => {
+      const drawX = Math.floor(n.x - camera.x);
+      const drawY = Math.floor(n.y - camera.y);
+      ctx.drawImage(
+        assets.npc,
+        n.frameX * n.width,
+        n.frameY * n.height,
+        n.width,
+        n.height,
+        drawX,
+        drawY,
+        n.width,
+        n.height
+      );
 
-  checkNPCActivation(); // Ativa o NPC se o jogador estiver na área
-  handleNPCDialogue(); // Gerencia o diálogo com o NPC
-  drawNPC(); // Desenha o NPC se estiver visível
-
-  moveEnemy(deltaTime); // Movimenta o inimigo proporcional ao tempo
-  drawEnemy(); // Desenha o inimigo (se permitido)
-  
-  updateEnemies(enemies);  // Atualiza a lista de inimigos
-
-  updatePlayerState(); // Atualiza o estado do jogador (invulnerabilidade)
-  checkEnemyCollision(); // Verifica colisão com o inimigo (se permitido)
-  drawLives(); // Desenha as vidas
-  updateNPC(deltaTime); // Atualiza NPC proporcional ao tempo
-  updateAllNPCs(deltaTime); // Atualiza a animação dos NPCs proporcional ao tempo
-  drawNPC(); // Desenha NPC
-
-  onPlayerAttack(player, enemy);
-
-  // Atualizações no jogo...
-  if (!enemy.isAlive) {
-      // Lógica para remover o inimigo ou exibir sua morte
+      if (n.visible && !n.dialogueCompleted && !n.dialogueStarted) {
+        ctx.fillStyle = 'rgba(11, 18, 32, 0.88)';
+        ctx.fillRect(drawX - 18, drawY - 18, 52, 14);
+        ctx.fillStyle = '#e0f878';
+        ctx.font = '8px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('[Q] Falar', drawX + 8, drawY - 8);
+      }
+    });
   }
 
-  requestAnimationFrame(gameLoop); // Chama o loop novamente
-}
+  function drawDialogues() {
+    npcs.forEach((n) => {
+      if (n.visible && !n.dialogueCompleted && n.dialogueStarted) {
+        const currentDialogue = n.dialogue[n.dialogueIndex];
+        if (!currentDialogue) return;
 
-// Listener para o botão "Começar Jogo"
-startButton.addEventListener("click", startGame);
-// Iniciar o jogo
-gameLoop();
+        const boxW = canvas.width * 0.88;
+        const boxH = 82;
+        const boxX = (canvas.width - boxW) / 2;
+        const boxY = canvas.height - boxH - 10;
+
+        ctx.fillStyle = 'rgba(8, 13, 26, 0.92)';
+        ctx.fillRect(boxX, boxY, boxW, boxH);
+        ctx.strokeStyle = '#e0f878';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+        ctx.textAlign = 'left';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillStyle = currentDialogue.speaker === 'npc' ? '#e0f878' : '#38bdf8';
+        ctx.fillText(currentDialogue.speaker.toUpperCase(), boxX + 12, boxY + 22);
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '13px sans-serif';
+        ctx.fillText(currentDialogue.text, boxX + 12, boxY + 46);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '10px monospace';
+        ctx.fillText('Pressione Q para continuar...', boxX + 12, boxY + 68);
+      }
+    });
+  }
+
+  function drawEnemy() {
+    if (enemy.isAlive) {
+      ctx.drawImage(
+        assets.enemy,
+        enemy.frameX * enemy.width,
+        enemy.frameY * enemy.height,
+        enemy.width,
+        enemy.height,
+        Math.floor(enemy.x - camera.x),
+        Math.floor(enemy.y - camera.y),
+        enemy.width,
+        enemy.height
+      );
+    } else if (enemy.isExploding) {
+      const explosionDuration = 900;
+      const frameDuration = explosionDuration / 12;
+      const elapsed = performance.now() - enemy.explosionStartTime;
+      const frameIndex = Math.floor(elapsed / frameDuration);
+
+      if (elapsed < explosionDuration) {
+        const columns = 4;
+        const frameX = frameIndex % columns;
+        const frameY = Math.floor(frameIndex / columns);
+        ctx.drawImage(
+          assets.explosion,
+          frameX * 180,
+          frameY * 180,
+          180,
+          180,
+          Math.floor(enemy.x - camera.x),
+          Math.floor(enemy.y - camera.y),
+          enemy.width,
+          enemy.height
+        );
+      } else {
+        enemy.isExploding = false;
+        respawnEnemy();
+      }
+    }
+  }
+
+  function drawHUD() {
+    const heartSize = 20;
+    const startX = 10;
+    const startY = 10;
+    const spacing = 4;
+
+    for (let i = 0; i < player.lives; i++) {
+      ctx.drawImage(assets.heart, startX + (heartSize + spacing) * i, startY, heartSize, heartSize);
+    }
+
+    ctx.fillStyle = 'rgba(8, 13, 26, 0.78)';
+    ctx.fillRect(canvas.width - 138, 8, 130, 22);
+    ctx.fillStyle = '#e0f878';
+    ctx.font = '10px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(`Inimigos: ${defeatedEnemies}/${totalEnemies}`, canvas.width - 14, 23);
+  }
+
+  function drawEndOverlay(image, caption) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = 'rgba(8, 13, 26, 0.84)';
+    ctx.fillRect(0, canvas.height - 34, canvas.width, 34);
+    ctx.fillStyle = '#e0f878';
+    ctx.font = '11px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(caption, canvas.width / 2, canvas.height - 13);
+  }
+
+  function stopLoop() {
+    if (animationFrameId !== null) {
+      window.cancelAnimationFrame(animationFrameId);
+      animationFrameId = null;
+    }
+  }
+
+  function scheduleLoop() {
+    stopLoop();
+    lastFrameTime = performance.now();
+    animationFrameId = window.requestAnimationFrame(gameLoop);
+  }
+
+  function gameLoop(currentTime) {
+    if (!gameStarted || isPaused) {
+      animationFrameId = null;
+      return;
+    }
+
+    const deltaTime = currentTime - lastFrameTime;
+    if (deltaTime < frameDuration) {
+      animationFrameId = window.requestAnimationFrame(gameLoop);
+      return;
+    }
+    lastFrameTime = currentTime;
+
+    if (isVictory) {
+      drawEndOverlay(assets.victory, 'Vitória! Pressione R ou clique em Reiniciar.');
+      animationFrameId = null;
+      return;
+    }
+
+    if (isGameOver) {
+      drawEndOverlay(assets.gameOver, 'Game Over — Pressione R ou clique em Reiniciar.');
+      animationFrameId = null;
+      return;
+    }
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = false;
+
+    updateCamera();
+    drawMap();
+    movePlayer();
+    updateAnimation();
+    processPlayerAttackHit();
+    drawPlayer();
+
+    updateNPCs();
+    drawNPCs();
+    moveEnemy();
+    drawEnemy();
+    updatePlayerState();
+    checkEnemyCollision();
+    drawHUD();
+    drawDialogues();
+
+    animationFrameId = window.requestAnimationFrame(gameLoop);
+  }
+
+  function setPaused(paused) {
+    if (!gameStarted || isGameOver || isVictory) return;
+    isPaused = paused;
+    pauseButton.textContent = isPaused ? 'Continuar' : 'Pausar';
+    pauseButton.setAttribute('aria-pressed', String(isPaused));
+    pauseScreen.classList.toggle('hidden', !isPaused);
+
+    if (isPaused) {
+      stopLoop();
+    } else {
+      canvas.focus();
+      scheduleLoop();
+    }
+  }
+
+  function resetGame() {
+    if (!assetsLoaded) return;
+    stopLoop();
+    if (respawnTimerId) {
+      window.clearTimeout(respawnTimerId);
+      respawnTimerId = null;
+    }
+
+    isGameOver = false;
+    isVictory = false;
+    isPaused = false;
+    defeatedEnemies = 0;
+    attackHitRegistered = false;
+
+    player.x = 100;
+    player.y = 100;
+    player.lives = 3;
+    player.direction = 'down';
+    player.frameX = 0;
+    player.frameY = 0;
+    player.isMoving = false;
+    player.isAttacking = false;
+    player.invulnerable = false;
+
+    enemy.x = 200;
+    enemy.y = 400;
+    enemy.life = 100;
+    enemy.isAlive = true;
+    enemy.isExploding = false;
+    enemy.deathCount = 0;
+
+    npcs = createInitialNPCs();
+
+    camera.x = 0;
+    camera.y = 0;
+
+    pauseScreen.classList.add('hidden');
+    pauseButton.textContent = 'Pausar';
+    pauseButton.setAttribute('aria-pressed', 'false');
+
+    Object.keys(keys).forEach((k) => {
+      keys[k] = false;
+    });
+
+    canvas.focus();
+    scheduleLoop();
+  }
+
+  function startGame() {
+    if (!assetsLoaded) return;
+    gameStarted = true;
+    startScreen.classList.add('hidden');
+    pauseButton.disabled = false;
+    restartButton.disabled = false;
+    resetGame();
+  }
+
+  // Controles de teclado com prevenção de scroll nas setas e Espaço
+  const preventedKeys = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ']);
+
+  window.addEventListener('keydown', (e) => {
+    if (gameStarted && preventedKeys.has(e.key)) {
+      e.preventDefault();
+    }
+
+    if (e.key === 'p' || e.key === 'P') {
+      if (gameStarted && !isGameOver && !isVictory) {
+        setPaused(!isPaused);
+      }
+      return;
+    }
+
+    if ((e.key === 'r' || e.key === 'R') && (isGameOver || isVictory)) {
+      resetGame();
+      return;
+    }
+
+    if (e.key === 'q' || e.key === 'Q') {
+      if (!e.repeat) {
+        interactWithNPC();
+      }
+      return;
+    }
+
+    keys[e.key] = true;
+  });
+
+  window.addEventListener('keyup', (e) => {
+    keys[e.key] = false;
+  });
+
+  // Auto-pausa quando aba fica oculta ou iframe perde visibilidade via postMessage
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && gameStarted && !isPaused) {
+      setPaused(true);
+    }
+  });
+
+  window.addEventListener('message', (event) => {
+    if (!event.data || typeof event.data !== 'object') return;
+    if (event.data.type === 'AUTORIA_PAUSE' && gameStarted && !isPaused) {
+      setPaused(true);
+    }
+    if (event.data.type === 'AUTORIA_RESUME' && gameStarted && isPaused) {
+      setPaused(false);
+    }
+  });
+
+  // Botões da interface
+  startButton.addEventListener('click', startGame);
+  pauseButton.addEventListener('click', () => setPaused(!isPaused));
+  resumeButton.addEventListener('click', () => setPaused(false));
+  pauseRestartButton.addEventListener('click', resetGame);
+  restartButton.addEventListener('click', resetGame);
+  soundButton.addEventListener('click', () => chiptune.toggle());
+  retryButton.addEventListener('click', loadAssets);
+
+  // Controles móveis / touch
+  document.querySelectorAll('.touch-btn').forEach((btn) => {
+    const key = btn.getAttribute('data-key');
+    if (!key) return;
+
+    const press = (e) => {
+      e.preventDefault();
+      btn.classList.add('is-pressed');
+      if (key === 'q') {
+        interactWithNPC();
+      } else if (key === 'r') {
+        if (isGameOver || isVictory) resetGame();
+      } else {
+        keys[key] = true;
+      }
+    };
+
+    const release = (e) => {
+      e.preventDefault();
+      btn.classList.remove('is-pressed');
+      if (key !== 'q' && key !== 'r') {
+        keys[key] = false;
+      }
+    };
+
+    btn.addEventListener('pointerdown', press);
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointerleave', release);
+    btn.addEventListener('pointercancel', release);
+  });
+
+  loadAssets();
+})();

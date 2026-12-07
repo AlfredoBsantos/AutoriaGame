@@ -1,28 +1,114 @@
 <!DOCTYPE html>
-<html lang="pt-br">
+<html lang="pt-BR">
 
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Jogo 2D</title>
+  <title>TADSgraça Adventure — Jogo 2D em HTML5 Canvas</title>
+  <meta name="description" content="TADSgraça Adventure: jogo 2D acadêmico desenvolvido em equipe com JavaScript, HTML5 Canvas, mapas Tiled, NPCs, combate e câmera.">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 
 <body>
+  <main class="game-shell" aria-label="Área do jogo TADSgraça Adventure">
+    <header class="game-topbar">
+      <h1 class="game-title">TADSgraça Adventure</h1>
+      <div class="hud-actions" role="toolbar" aria-label="Controles do jogo">
+        <button id="pause-button" type="button" class="hud-btn" aria-pressed="false" disabled>
+          Pausar
+        </button>
+        <button id="sound-button" type="button" class="hud-btn" aria-pressed="false">
+          Som: OFF
+        </button>
+        <button id="restart-button" type="button" class="hud-btn" disabled>
+          Reiniciar
+        </button>
+      </div>
+    </header>
 
-  <div id="start-screen">
-    <div id="imagemFundo">
-      <img src="img/TADSgraca.png" alt="Tela Inicial" />
+    <div class="stage-wrapper" id="stage-wrapper">
+      <canvas
+        id="gameCanvas"
+        width="500"
+        height="350"
+        tabindex="0"
+        role="img"
+        aria-label="Canvas jogável de TADSgraça Adventure. Use as setas para mover, Espaço para atacar, Q para interagir e R para reiniciar."
+      ></canvas>
+
+      <!-- Tela Inicial -->
+      <div id="start-screen" class="overlay-screen" role="dialog" aria-modal="true" aria-labelledby="start-title">
+        <div class="start-card">
+          <div id="imagemFundo">
+            <img src="img/TADSgraca.png" alt="Arte de abertura do jogo TADSgraça Adventure" width="320" height="180" />
+          </div>
+          <h2 id="start-title" class="sr-only">Iniciar TADSgraça Adventure</h2>
+
+          <div class="controls-legend" aria-label="Controles do jogo">
+            <p class="legend-heading">Controles</p>
+            <ul class="legend-list">
+              <li><kbd>↑ ↓ ← →</kbd> Movimentação</li>
+              <li><kbd>Espaço</kbd> Ataque</li>
+              <li><kbd>Q</kbd> Interação / Diálogo</li>
+              <li><kbd>P</kbd> Pausar &nbsp;|&nbsp; <kbd>R</kbd> Reiniciar</li>
+            </ul>
+          </div>
+
+          <p id="loading-status" class="loading-status" aria-live="polite">Carregando recursos...</p>
+          <button id="start-button" type="button" disabled>Começar Jogo</button>
+        </div>
+      </div>
+
+      <!-- Tela de Pausa -->
+      <div id="pause-screen" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+        <div class="status-card">
+          <h2 id="pause-title">Jogo Pausado</h2>
+          <p class="status-sub">Pressione P ou clique em Continuar para retomar.</p>
+          <div class="status-actions">
+            <button id="resume-button" type="button">Continuar</button>
+            <button id="pause-restart-button" type="button" class="secondary-btn">Reiniciar</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tela de Erro de Assets -->
+      <div id="error-screen" class="overlay-screen hidden" role="alertdialog" aria-modal="true" aria-labelledby="error-title">
+        <div class="status-card error-card">
+          <h2 id="error-title">Erro ao carregar recursos</h2>
+          <p id="error-message" class="status-sub">Não foi possível carregar todos os arquivos do jogo.</p>
+          <button id="retry-button" type="button">Tentar novamente</button>
+        </div>
+      </div>
     </div>
-    <button id="start-button">Começar Jogo</button>
-  </div>
 
-  <h1>TADSgraça Adventure</h1>
-  <canvas id="gameCanvas" width="500" height="350"></canvas>
-  <p>Desenvolvido por <a href="https://github.com/leandromoura017">Leandro Moura, </a> <a href="https://github.com/allefe1">Allefe Felipe e</a> <a href="https://github.com/AlfredoBsantos"> Alfredo Santos</a><a href="https://github.com/Lucas3ar"> Lucas Emanoel</a> &copy; 2024</p>
+    <!-- Controles Móveis / Touch -->
+    <section class="mobile-controls" aria-label="Controles na tela para dispositivos móveis">
+      <div class="dpad" role="group" aria-label="Direcional">
+        <button type="button" class="touch-btn dpad-up" data-key="ArrowUp" aria-label="Mover para cima">▲</button>
+        <button type="button" class="touch-btn dpad-left" data-key="ArrowLeft" aria-label="Mover para esquerda">◀</button>
+        <button type="button" class="touch-btn dpad-down" data-key="ArrowDown" aria-label="Mover para baixo">▼</button>
+        <button type="button" class="touch-btn dpad-right" data-key="ArrowRight" aria-label="Mover para direita">▶</button>
+      </div>
+      <div class="action-pad" role="group" aria-label="Ações">
+        <button type="button" class="touch-btn action-btn attack-btn" data-key=" " aria-label="Atacar">ATK</button>
+        <button type="button" class="touch-btn action-btn interact-btn" data-key="q" aria-label="Interagir com NPC">Q</button>
+        <button type="button" class="touch-btn action-btn restart-touch-btn" data-key="r" aria-label="Reiniciar após fim de jogo">R</button>
+      </div>
+    </section>
+
+    <footer class="credits-footer">
+      <p>
+        Projeto acadêmico (2024) — Desenvolvido em equipe por
+        <a href="https://github.com/leandromoura017" target="_blank" rel="noopener noreferrer">Leandro Moura</a>,
+        <a href="https://github.com/allefe1" target="_blank" rel="noopener noreferrer">Allefe Felipe</a>,
+        <a href="https://github.com/AlfredoBsantos" target="_blank" rel="noopener noreferrer">Alfredo Santos</a> e
+        <a href="https://github.com/Lucas3ar" target="_blank" rel="noopener noreferrer">Lucas Emanoel</a>.
+      </p>
+    </footer>
+  </main>
 
   <script src="js/mapaPrincipal.js"></script>
   <script src="js/game.js"></script>
-  <script src ="musicas/musica1.mp3"></script> 
+</body>
 
 </html>

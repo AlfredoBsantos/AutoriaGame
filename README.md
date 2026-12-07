@@ -1,56 +1,68 @@
-# Jogo em JavaScript
+# TADSgraça Adventure
 
-Este é um jogo interativo desenvolvido utilizando JavaScript, HTML e CSS. O objetivo principal deste repositório é criar uma experiência divertida e dinâmica para o usuário. O jogo está em constante desenvolvimento, e este repositório serve como base para melhorias e novas funcionalidades.
+Jogo 2D top-down desenvolvido em equipe como projeto acadêmico (2024) no curso de Análise e Desenvolvimento de Sistemas (UFRN), construído com HTML5 Canvas, CSS3, JavaScript puro e mapas exportados do Tiled.
 
-## Estrutura do Projeto
+## Jogue Online
 
-O projeto contém a seguinte estrutura de pastas e arquivos:
+- **Versão jogável (GitHub Pages):** https://alfredobsantos.github.io/AutoriaGame/
+- **Vitrine no portfólio:** https://alfredobsantos.github.io/#jogo
 
-- **.vscode/**  
-  Configurações específicas do editor de código (Visual Studio Code).
+## Créditos da Equipe
 
-- **css/**  
-  Arquivos de estilo para o layout da página e do jogo. A implementação do layout foi feita recentemente para melhorar a interface.
+Projeto desenvolvido em equipe por:
 
-- **img/**  
-  Imagens utilizadas para o layout do jogo, incluindo backgrounds, ícones e outros elementos visuais.
+- **[Leandro Moura](https://github.com/leandromoura017)** — sistema de vida, layout da interface, NPCs animados, diálogos e ajustes de combate;
+- **[Allefe Felipe](https://github.com/allefe1)** — tela inicial, tela de game over, detecção de colisão, ajustes de inimigos e tela de vitória;
+- **[Alfredo Santos](https://github.com/AlfredoBsantos)** — estrutura inicial do projeto, mapa principal e tilesets Tiled, modularização da lógica, efeitos de explosão e integração web;
+- **[Lucas Emanoel](https://github.com/Lucas3ar)** — apoio e colaboração durante o desenvolvimento.
 
-- **js/**  
-  Arquivos JavaScript que implementam a lógica do jogo. A última atualização foi focada na tela de "Game Over".
+## Controles
 
-- **tileset/**  
-  Arquivos de sprites e tiles que compõem o cenário e os objetos do jogo.
-
-- **index.html**  
-  A página principal do jogo, onde o layout e os elementos interativos são carregados.
-
-- **README.md**  
-  Este arquivo que contém informações sobre o projeto.
-
-## Como Jogar
-
-1. Abra o arquivo `index.html` em seu navegador preferido.
-2. Use as teclas de seta para controlar o personagem e interagir com os elementos do jogo.
-3. Quando o jogo terminar, a tela de "Game Over" será exibida com a opção de reiniciar o jogo.
+| Ação | Teclado | Mobile / Touch |
+| --- | --- | --- |
+| Movimentação | Setas (`↑ ↓ ← →`) | Direcional na tela |
+| Ataque | `Espaço` | Botão `ATK` |
+| Interagir / Diálogo com NPC | `Q` | Botão `Q` |
+| Pausar / Continuar | `P` | Botão `Pausar` na barra superior |
+| Reiniciar (após Game Over/Vitória) | `R` | Botão `R` / `Reiniciar` |
+| Ativar / Desativar som | Botão `Som` | Botão `Som` na barra superior |
 
 ## Funcionalidades
 
-- **Layout Responsivo:** O design do jogo se adapta a diferentes tamanhos de tela.
-- **Tela de Game Over:** Após a conclusão do jogo, o usuário será informado sobre o desempenho com a tela de "Game Over".
-- **Elementos Visuais Dinâmicos:** Uso de imagens e tilesets para criar um ambiente visual imersivo.
+- Mapa 2D baseado em tiles (`Tiled`) com camada de colisão e câmera seguindo o personagem;
+- Três NPCs animados com áreas de proximidade e sistema de diálogo interativo;
+- Inimigos com perseguição, combate corpo a corpo, animação de explosão e respawn até a condição de vitória;
+- Sistema de vidas com corações, invulnerabilidade temporária e telas de Game Over / Vitória;
+- Renderização pixel art nítida (`image-rendering: pixelated`) responsiva sem distorcer a resolução lógica (`500x350`);
+- Preloader de assets com tela de erro amigável e opção de tentar novamente;
+- Auto-pausa ao trocar de aba ou sair da área visível (`visibilitychange` / `postMessage`);
+- Trilha chiptune 8-bit procedural via Web Audio API (inicia somente após interação do usuário);
+- Controles virtuais para dispositivos móveis.
 
-## Tecnologias Usadas
+## Tecnologias
 
-- **HTML5:** Estruturação da página.
-- **CSS3:** Estilização da página e do layout.
-- **JavaScript:** Implementação da lógica do jogo e interatividade.
+- HTML5 & Canvas 2D API
+- CSS3 responsivo com fonte pixel art (`Press Start 2P`)
+- JavaScript Vanilla (ES6+)
+- Tiled Map Editor (`js/mapaPrincipal.js`, `tileset/*.tsx`)
+- Web Audio API
 
-## Desenvolvimento Futuro
+## Como Executar Localmente
 
-Este projeto está em andamento, e as próximas atualizações podem incluir:
+Por carregar imagens e scripts locais, recomenda-se servir o diretório com um servidor estático simples:
 
-- Novos níveis e desafios.
-- Melhoria na animação e interatividade.
-- Melhorias no design e na experiência do usuário.
+```bash
+# Usando Python 3
+python -m http.server 8080
 
-## Contribuindo
+# Ou usando Node.js
+npx serve .
+```
+
+Depois acesse `http://localhost:8080` no navegador.
+
+## Licenças e Procedência de Recursos
+
+- **Trilha sonora:** o arquivo `musicas/musica1.mp3` original não possuía licença pública confirmada e foi removido na integração para publicação, sendo substituído por uma trilha chiptune 8-bit procedural original gerada via Web Audio API.
+- **Tilesets e sprites base** (`Overworld.png`, `character.png`, `objects.png`, `Heart.png`, `log.png`, `NPC_test.png`): compatíveis com o pacote *Zelda-like tilesets and sprites* (ArMM1998 / OpenGameArt, CC0).
+- **Artes de tela e efeitos** (`TADSgraca.png`, `v.png`, `gameover.png`, `explosion.png`, `fundo.jpeg`): incluídos no repositório acadêmico original; recomenda-se confirmação formal de procedência/autoria pelos integrantes do grupo caso o projeto passe a ter uso comercial.
